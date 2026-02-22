@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>⚡ COSMIC PUCK</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --void: #03020a;
+            --deep: #070520;
+            --neon-cyan: #00f5ff;
+            --neon-pink: #ff0099;
+            --neon-green: #39ff14;
+            --neon-yellow: #ffe600;
+            --neon-purple: #bf5fff;
+            --plasma: #ff6d00;
+            --star-white: #e8f4ff;
+            --dim: rgba(0,245,255,0.15);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--void);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            color: var(--neon-cyan);
+            cursor: crosshair;
+        }
+
+        /* Star field bg */
+        #starfield {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Scanline overlay */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0,0,0,0.08) 2px,
+                rgba(0,0,0,0.08) 4px
+            );
+            pointer-events: none;
+            z-index: 200;
+        }
+
+        .game-wrapper {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            height: 100vh;
+            padding: 8px 0 4px;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: min(368px, 96vw);
+            margin-bottom: 5px;
+            flex-shrink: 0;
+        }
+
+        .game-title {
+            font-family: 'Orbitron', monospace;
+            font-size: clamp(11px, 3.5vw, 16px);
+            font-weight: 900;
+            color: var(--neon-cyan);
+            text-shadow: 0 0 10px var(--neon-cyan), 0 0 30px var(--neon-cyan);
+            letter-spacing: 3px;
+        }
+
+        .hole-info {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 2px;
+        }
+
+        .hole-badge {
+            font-family: 'Orbitron', monospace;
+            font-size: clamp(7px, 2vw, 9px);
+            font-weight: 700;
+            color: var(--neon-pink);
+            text-shadow: 0 0 8px var(--neon-pink);
+            letter-spacing: 2px;
+            padding: 2px 8px;
+            border: 1px solid var(--neon-pink);
+            border-radius: 2px;
+            background: rgba(255,0,153,0.1);
+        }
+
+        .shot-count {
+            font-size: clamp(10px, 2.5vw, 12px);
+            font-weight: 700;
+            color: var(--neon-yellow);
+            text-shadow: 0 0 8px var(--neon-yellow);
+            letter-spacing: 1px;
+        }
+
+        .power-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+            width: min(368px, 96vw);
+            flex-shrink: 0;
+        }
+
+        .power-label {
+            font-family: 'Orbitron', monospace;
+            font-size: clamp(6px, 1.8vw, 8px);
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: rgba(0,245,255,0.5);
+            width: 50px;
+            text-align: right;
+        }
+
+        #power-meter-bg {
+            flex: 1;
+            height: 10px;
+            background: rgba(0,245,255,0.05);
+            border-radius: 2px;
+            overflow: hidden;
+            border: 1px solid rgba(0,245,255,0.2);
+        }
+
+        #power-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--neon-green), var(--neon-yellow), var(--neon-pink));
+            transition: width 0.04s;
+            box-shadow: 0 0 8px currentColor;
+        }
+
+        canvas {
+            background: #050318;
+            border: 2px solid rgba(0,245,255,0.3);
+            border-radius: 4px;
+            cursor: crosshair;
+            touch-action: none;
+            box-shadow:
+                0 0 0 1px rgba(0,245,255,0.1),
+                0 0 30px rgba(0,245,255,0.15),
+                inset 0 0 60px rgba(0,0,0,0.5);
+            /* transform-origin set by JS for scaling */
+            transform-origin: top left;
+        }
+
+        /* Corner decorations */
+        .canvas-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+        .canvas-wrap::before, .canvas-wrap::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border-color: var(--neon-cyan);
+            border-style: solid;
+            z-index: 2;
+            pointer-events: none;
+        }
+        .canvas-wrap::before { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+        .canvas-wrap::after  { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+
+        .hint {
+            font-family: 'Orbitron', monospace;
+            font-size: clamp(6px, 1.8vw, 8px);
+            margin-top: 5px;
+            color: rgba(0,245,255,0.3);
+            letter-spacing: 2px;
+            flex-shrink: 0;
+        }
+
+        /* Scorecard */
+        .scorecard {
+            display: flex;
+            gap: 3px;
+            margin-top: 5px;
+            width: min(368px, 96vw);
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .sc-hole {
+            flex: 1;
+            min-width: 0;
+            aspect-ratio: 1;
+            max-width: 36px;
+            background: rgba(0,245,255,0.04);
+            border: 1px solid rgba(0,245,255,0.15);
+            border-radius: 3px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .sc-hole .sc-num { color: rgba(0,245,255,0.4); font-family: 'Orbitron', monospace; font-size: clamp(5px, 1.5vw, 7px); }
+        .sc-hole .sc-score { font-weight: 700; font-size: clamp(10px, 2.8vw, 13px); font-family: 'Orbitron', monospace; color: rgba(255,255,255,0.6); }
+        .sc-hole.active {
+            background: rgba(0,245,255,0.1);
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 10px rgba(0,245,255,0.3), inset 0 0 10px rgba(0,245,255,0.05);
+            transform: scale(1.1);
+        }
+        .sc-hole.done { border-color: var(--neon-green); background: rgba(57,255,20,0.06); }
+        .sc-hole.done .sc-score { color: var(--neon-green); text-shadow: 0 0 6px var(--neon-green); }
+        .sc-hole.ace .sc-score { color: var(--neon-yellow); text-shadow: 0 0 10px var(--neon-yellow); }
+
+        /* ---- OVERLAYS ---- */
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(3,2,10,0.97);
+            backdrop-filter: blur(12px);
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            text-align: center;
+            padding: 20px;
+        }
+        .overlay.visible { display: flex; }
+
+        /* Scanlines on overlays too */
+        .overlay::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,245,255,0.02) 2px, rgba(0,245,255,0.02) 4px);
+            pointer-events: none;
+        }
+
+        .overlay h1 {
+            font-family: 'Orbitron', monospace;
+            font-size: 26px;
+            font-weight: 900;
+            color: var(--neon-cyan);
+            margin: 0 0 4px;
+            text-shadow: 0 0 20px var(--neon-cyan), 0 0 60px rgba(0,245,255,0.4);
+            letter-spacing: 4px;
+        }
+        .overlay h2 {
+            font-family: 'Orbitron', monospace;
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--neon-pink);
+            margin: 0 0 14px;
+            text-shadow: 0 0 15px var(--neon-pink);
+            letter-spacing: 3px;
+        }
+
+        .big-icon { font-size: 52px; margin-bottom: 10px; filter: drop-shadow(0 0 20px rgba(0,245,255,0.8)); }
+
+        .result-label {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--neon-yellow);
+            text-shadow: 0 0 10px var(--neon-yellow);
+            margin-bottom: 16px;
+            font-family: 'Orbitron', monospace;
+        }
+
+        .btn {
+            background: transparent;
+            color: var(--neon-cyan);
+            border: 2px solid var(--neon-cyan);
+            padding: 10px 28px;
+            border-radius: 2px;
+            font-family: 'Orbitron', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            letter-spacing: 3px;
+            text-shadow: 0 0 8px var(--neon-cyan);
+            box-shadow: 0 0 15px rgba(0,245,255,0.2), inset 0 0 15px rgba(0,245,255,0.05);
+            transition: all 0.15s;
+            margin: 5px;
+            position: relative;
+            z-index: 1;
+        }
+        .btn:hover {
+            background: rgba(0,245,255,0.1);
+            box-shadow: 0 0 25px rgba(0,245,255,0.4), inset 0 0 20px rgba(0,245,255,0.1);
+            transform: translateY(-1px);
+        }
+        .btn.pink {
+            color: var(--neon-pink);
+            border-color: var(--neon-pink);
+            text-shadow: 0 0 8px var(--neon-pink);
+            box-shadow: 0 0 15px rgba(255,0,153,0.2);
+        }
+        .btn.pink:hover { background: rgba(255,0,153,0.1); box-shadow: 0 0 25px rgba(255,0,153,0.4); }
+        .btn.green {
+            color: var(--neon-green);
+            border-color: var(--neon-green);
+            text-shadow: 0 0 8px var(--neon-green);
+        }
+
+        .lb-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+        .lb-tab {
+            padding: 5px 16px;
+            font-family: 'Orbitron', monospace;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            border: 1px solid rgba(0,245,255,0.2);
+            background: transparent;
+            color: rgba(0,245,255,0.4);
+            cursor: pointer;
+            border-radius: 2px;
+            transition: all 0.2s;
+        }
+        .lb-tab.active { border-color: var(--neon-cyan); color: var(--neon-cyan); background: rgba(0,245,255,0.08); box-shadow: 0 0 10px rgba(0,245,255,0.2); }
+
+        .lb-hole-select { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+        .lb-hole-btn {
+            width: 26px; height: 26px;
+            font-family: 'Orbitron', monospace;
+            font-size: 9px; font-weight: 700;
+            border: 1px solid rgba(0,245,255,0.2);
+            background: transparent;
+            color: rgba(0,245,255,0.5);
+            cursor: pointer;
+            border-radius: 2px;
+            transition: all 0.2s;
+        }
+        .lb-hole-btn.active { border-color: var(--neon-pink); color: var(--neon-pink); background: rgba(255,0,153,0.1); }
+
+        .lb-table { width: 100%; max-width: 340px; max-height: 200px; overflow-y: auto; }
+        .lb-row {
+            display: flex; align-items: center; padding: 6px 10px;
+            border-radius: 2px; margin-bottom: 3px;
+            background: rgba(0,245,255,0.03);
+            border: 1px solid rgba(0,245,255,0.08);
+            font-size: 12px; gap: 8px;
+            font-family: 'Rajdhani', sans-serif;
+        }
+        .lb-row:nth-child(1) { border-color: rgba(255,230,0,0.3); background: rgba(255,230,0,0.05); }
+        .lb-row:nth-child(2) { border-color: rgba(255,255,255,0.15); }
+        .lb-row:nth-child(3) { border-color: rgba(255,109,0,0.2); }
+        .lb-rank { width: 22px; font-family: 'Orbitron', monospace; font-size: 10px; color: var(--neon-yellow); }
+        .lb-name { flex: 1; font-weight: 700; color: rgba(255,255,255,0.8); }
+        .lb-shots { font-weight: 700; color: var(--neon-cyan); font-family: 'Orbitron', monospace; font-size: 13px; }
+        .lb-date { font-size: 9px; color: rgba(255,255,255,0.25); }
+        .lb-empty { color: rgba(0,245,255,0.3); font-size: 12px; padding: 20px; font-family: 'Orbitron', monospace; letter-spacing: 1px; }
+
+        .name-input {
+            background: rgba(0,245,255,0.05);
+            border: 1px solid rgba(0,245,255,0.4);
+            border-radius: 2px;
+            color: var(--neon-cyan);
+            font-family: 'Orbitron', monospace;
+            font-size: 16px;
+            font-weight: 700;
+            padding: 10px 20px;
+            text-align: center;
+            outline: none;
+            width: 220px;
+            margin-bottom: 16px;
+            letter-spacing: 2px;
+            box-shadow: 0 0 15px rgba(0,245,255,0.1), inset 0 0 20px rgba(0,245,255,0.03);
+        }
+        .name-input::placeholder { color: rgba(0,245,255,0.2); }
+        .name-input:focus { border-color: var(--neon-cyan); box-shadow: 0 0 20px rgba(0,245,255,0.3); }
+
+        .final-scores-table { width: 100%; max-width: 300px; margin: 8px 0 16px; }
+        .fst-row {
+            display: flex; justify-content: space-between;
+            padding: 4px 8px; font-size: 12px;
+            border-radius: 2px; font-family: 'Rajdhani', sans-serif;
+            letter-spacing: 1px;
+        }
+        .fst-row:nth-child(odd) { background: rgba(0,245,255,0.03); }
+        .fst-total {
+            display: flex; justify-content: space-between;
+            padding: 8px; font-size: 14px; font-weight: 700;
+            border-top: 1px solid rgba(0,245,255,0.2);
+            margin-top: 4px; color: var(--neon-cyan);
+            font-family: 'Orbitron', monospace;
+            letter-spacing: 2px;
+        }
+
+        .sub-label {
+            font-size: 11px;
+            color: rgba(0,245,255,0.4);
+            letter-spacing: 3px;
+            margin-bottom: 20px;
+            font-family: 'Orbitron', monospace;
+        }
+
+        /* Floating particles */
+        @keyframes float-particle {
+            0% { transform: translateY(0) translateX(0); opacity: 0.7; }
+            50% { opacity: 0.3; }
+            100% { transform: translateY(-100vh) translateX(30px); opacity: 0; }
+        }
+
+        /* Glitch animation */
+        @keyframes glitch {
+            0%, 95%, 100% { text-shadow: 0 0 20px var(--neon-cyan), 0 0 60px rgba(0,245,255,0.4); transform: none; }
+            96% { text-shadow: -2px 0 var(--neon-pink), 2px 0 var(--neon-green); transform: translateX(2px); }
+            97% { text-shadow: 2px 0 var(--neon-pink), -2px 0 var(--neon-green); transform: translateX(-2px); }
+            98% { text-shadow: 0 0 20px var(--neon-cyan); transform: none; }
+        }
+        .game-title { animation: glitch 4s infinite; }
+
+        /* Pulsing hole ring */
+        @keyframes pulse-ring {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 0.2; }
+        }
+
+        .splash {
+            position: fixed;
+            pointer-events: none;
+            z-index: 150;
+            font-family: 'Orbitron', monospace;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--neon-pink);
+            text-shadow: 0 0 15px var(--neon-pink);
+            animation: splash-up 1.2s ease-out forwards;
+        }
+        @keyframes splash-up {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-70px) scale(1.2); }
+        }
+
+        /* Warp speed on score submit */
+        @keyframes warp {
+            0% { transform: scale(1); filter: brightness(1); }
+            50% { transform: scale(1.05); filter: brightness(2); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="starfield"></canvas>
+
+<!-- Welcome Screen -->
+<div class="overlay visible" id="welcomeScreen">
+    <div class="big-icon">🚀</div>
+    <h1>COSMIC PUCK</h1>
+    <div class="sub-label">ORBITAL GOLF // 9 SECTORS</div>
+    <input type="text" class="name-input" id="playerName" placeholder="CALLSIGN..." maxlength="16">
+    <button class="btn green" onclick="startGame()">LAUNCH MISSION</button>
+    <button class="btn pink" onclick="showLeaderboard()">GALACTIC RECORDS</button>
+</div>
+
+<!-- Hole Complete Screen -->
+<div class="overlay" id="holeCompleteScreen">
+    <div class="big-icon" id="holeEmoji">⭐</div>
+    <h2 id="holeCompleteTitle">SECTOR 1 CLEARED</h2>
+    <div class="result-label" id="parResult"></div>
+    <button class="btn green" id="nextHoleBtn" onclick="nextHole()">NEXT SECTOR →</button>
+</div>
+
+<!-- Game Over Screen -->
+<div class="overlay" id="gameOverScreen">
+    <div class="big-icon">🛸</div>
+    <h1>MISSION COMPLETE</h1>
+    <div class="final-scores-table" id="finalScoresTable"></div>
+    <button class="btn" onclick="submitScore()">UPLOAD SCORE</button>
+    <button class="btn pink" onclick="playAgain()">NEW MISSION</button>
+</div>
+
+<!-- Score Submitted Screen -->
+<div class="overlay" id="scoreSubmitScreen">
+    <div class="big-icon">🌌</div>
+    <h2>SCORE UPLOADED</h2>
+    <div class="sub-label">TO GALACTIC DATABASE</div>
+    <button class="btn" onclick="showLeaderboardFromEnd()">VIEW RECORDS</button>
+    <button class="btn pink" onclick="playAgain()">NEW MISSION</button>
+</div>
+
+<!-- Leaderboard Screen -->
+<div class="overlay" id="leaderboardScreen">
+    <h2>⚡ GALACTIC RECORDS</h2>
+    <div class="lb-tabs">
+        <button class="lb-tab active" id="tabTotal" onclick="switchLBTab('total')">TOTAL</button>
+        <button class="lb-tab" id="tabHole" onclick="switchLBTab('hole')">BY SECTOR</button>
+    </div>
+    <div id="lbHoleSelect" class="lb-hole-select" style="display:none;"></div>
+    <div class="lb-table" id="lbTable"></div>
+    <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center; position:relative; z-index:1;">
+        <button class="btn" onclick="closeLeaderboard()">← BACK</button>
+        <button class="btn pink" onclick="clearScores()">WIPE DATA</button>
+    </div>
+</div>
+
+<div class="game-wrapper">
+    <div class="top-bar">
+        <div class="game-title">⚡ COSMIC PUCK</div>
+        <div class="hole-info">
+            <div class="hole-badge" id="holeBadge">SECTOR 1 // PAR 3</div>
+            <div class="shot-count" id="shotDisplay">◈ 0 SHOTS</div>
+        </div>
+    </div>
+
+    <div class="power-row">
+        <div class="power-label">THRUST</div>
+        <div id="power-meter-bg"><div id="power-fill"></div></div>
+        <button class="btn pink" style="padding:3px 8px; font-size:8px; margin:0; letter-spacing:1px;" onclick="showLeaderboard()">RECORDS</button>
+    </div>
+
+    <div class="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div class="scorecard" id="scorecard"></div>
+    <div class="hint">◄ PULL TO AIM // RELEASE TO FIRE ►</div>
+</div>
+
+<script>
+// ---- STARFIELD ----
+(function() {
+    const sf = document.getElementById('starfield');
+    const sctx = sf.getContext('2d');
+    sf.width = window.innerWidth;
+    sf.height = window.innerHeight;
+    window.addEventListener('resize', () => { sf.width = window.innerWidth; sf.height = window.innerHeight; });
+
+    const stars = Array.from({length: 320}, () => ({
+        x: Math.random() * sf.width,
+        y: Math.random() * sf.height,
+        r: Math.random() * 1.8 + 0.2,
+        brightness: Math.random(),
+        // Each star gets its own independent twinkle phase and speed
+        phase: Math.random() * Math.PI * 2,
+        speed: Math.random() * 0.8 + 0.3,
+        // Some stars are "sparklers" with cross flares
+        sparkle: Math.random() < 0.12,
+        color: Math.random() < 0.15
+            ? `${200+Math.floor(Math.random()*55)},180,255`   // purple-ish
+            : Math.random() < 0.1
+            ? `255,220,${180+Math.floor(Math.random()*75)}`   // warm yellow
+            : `${180+Math.floor(Math.random()*75)},${190+Math.floor(Math.random()*65)},255`, // blue-white
+    }));
+
+    let t = 0;
+    function drawStars() {
+        sctx.clearRect(0, 0, sf.width, sf.height);
+        t += 0.016;
+        stars.forEach(s => {
+            const alpha = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+            const r = s.r * (0.7 + 0.3 * Math.sin(t * s.speed * 1.3 + s.phase));
+
+            // Core dot
+            sctx.beginPath();
+            sctx.arc(s.x, s.y, r, 0, Math.PI*2);
+            sctx.fillStyle = `rgba(${s.color},${alpha})`;
+            sctx.fill();
+
+            // Sparkle flare cross on bright stars
+            if (s.sparkle && alpha > 0.6) {
+                const flen = r * 4 * alpha;
+                sctx.globalAlpha = (alpha - 0.6) * 1.5;
+                sctx.strokeStyle = `rgba(${s.color},1)`;
+                sctx.lineWidth = 0.5;
+                sctx.beginPath();
+                sctx.moveTo(s.x - flen, s.y); sctx.lineTo(s.x + flen, s.y);
+                sctx.moveTo(s.x, s.y - flen); sctx.lineTo(s.x, s.y + flen);
+                sctx.stroke();
+                sctx.globalAlpha = 1;
+            }
+        });
+        requestAnimationFrame(drawStars);
+    }
+    drawStars();
+})();
+
+// ---- GAME ----
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const powerFill = document.getElementById('power-fill');
+
+// Internal game resolution - never changes
+const GAME_W = 360;
+const GAME_H = 520;
+canvas.width = GAME_W;
+canvas.height = GAME_H;
+
+// Scale canvas to fit screen, preserving aspect ratio
+let canvasScale = 1;
+function resizeCanvas() {
+    const wrap = canvas.parentElement;
+    const uiHeight = wrap.getBoundingClientRect().top + 8; // approximate chrome above canvas
+    // Available space: full width and height minus UI chrome
+    const topBar = document.querySelector('.top-bar');
+    const powerRow = document.querySelector('.power-row');
+    const scorecard = document.querySelector('.scorecard');
+    const hint = document.querySelector('.hint');
+    const tbH = topBar ? topBar.offsetHeight + 5 : 30;
+    const prH = powerRow ? powerRow.offsetHeight + 5 : 20;
+    const scH = scorecard ? scorecard.offsetHeight + 5 : 40;
+    const hnH = hint ? hint.offsetHeight + 5 : 18;
+    const padding = 16;
+    const availW = window.innerWidth - padding;
+    const availH = window.innerHeight - tbH - prH - scH - hnH - padding;
+    const scaleW = availW / GAME_W;
+    const scaleH = availH / GAME_H;
+    canvasScale = Math.min(scaleW, scaleH, 1.4); // cap at 1.4x on big screens
+    canvas.style.transform = `scale(${canvasScale})`;
+    canvas.style.transformOrigin = 'top left';
+    // Set the wrapper size so layout flows correctly
+    wrap.style.width = (GAME_W * canvasScale) + 'px';
+    wrap.style.height = (GAME_H * canvasScale) + 'px';
+}
+window.addEventListener('resize', resizeCanvas);
+// Delay first call so DOM measurements are available
+setTimeout(resizeCanvas, 50);
+
+// ---- 9 SPACE SECTORS ----
+const HOLES = [
+    {   // S1 - Learn wormhole: BH pair straddles centre, planets block straight diagonal
+        par: 2, name: 'FIRST PORTAL',
+        holePos:  {x:300, y:60},  startPos: {x:60, y:460},
+        walls: [],
+        blackHoles: [{x:110, y:240, r:22}, {x:250, y:240, r:22}],
+        nebulas: [],
+        planets: [
+            {x:180, y:160, r:18, color:'#ff6d00', rings:false},
+            {x:180, y:340, r:16, color:'#5c6bc0', rings:false},
+        ],
+    },
+    {   // S2 - Corner pocket: row of planets across middle, BH pair on each side
+        par: 3, name: 'CROSSROADS',
+        holePos:  {x:60,  y:60},  startPos: {x:300, y:460},
+        walls: [],
+        blackHoles: [{x:80, y:280, r:23}, {x:280, y:280, r:23}],
+        nebulas: [{x:180, y:400, r:28}],
+        planets: [
+            {x:60,  y:210, r:17, color:'#26c6da', rings:false},
+            {x:180, y:210, r:20, color:'#ef5350', rings:true},
+            {x:300, y:210, r:17, color:'#ab47bc', rings:false},
+        ],
+    },
+    {   // S3 - Side channel: BH pair stacked on right, planet wall in centre
+        par: 3, name: 'SIDE CHANNEL',
+        holePos:  {x:60,  y:60},  startPos: {x:300, y:460},
+        walls: [],
+        blackHoles: [{x:280, y:170, r:22}, {x:280, y:350, r:22}],
+        nebulas: [],
+        planets: [
+            {x:160, y:140, r:16, color:'#ffa726', rings:false},
+            {x:160, y:260, r:22, color:'#66bb6a', rings:true},
+            {x:160, y:380, r:16, color:'#42a5f5', rings:false},
+        ],
+    },
+    {   // S4 - Boomerang: goal top, tee bottom, planet cluster in direct path, BHs on sides
+        par: 2, name: 'BOOMERANG',
+        holePos:  {x:180, y:55},  startPos: {x:180, y:460},
+        walls: [],
+        blackHoles: [{x:70, y:240, r:24}, {x:290, y:240, r:24}],
+        nebulas: [{x:180, y:340, r:30}],
+        planets: [
+            {x:110, y:185, r:18, color:'#ff7043', rings:false},
+            {x:180, y:200, r:20, color:'#80cbc4', rings:false},
+            {x:250, y:185, r:18, color:'#ffd54f', rings:false},
+        ],
+    },
+    {   // S5 - Figure eight: diagonal BHs, dense planet spine down centre
+        par: 3, name: 'FIGURE EIGHT',
+        holePos:  {x:300, y:60},  startPos: {x:60, y:460},
+        walls: [],
+        blackHoles: [{x:110, y:350, r:25}, {x:250, y:160, r:25}],
+        nebulas: [{x:60, y:160, r:24}, {x:300, y:370, r:24}],
+        planets: [
+            {x:180, y:195, r:16, color:'#ef5350', rings:false},
+            {x:180, y:260, r:14, color:'#26c6da', rings:false},
+            {x:180, y:325, r:16, color:'#ab47bc', rings:false},
+        ],
+    },
+    {   // S6 - Triangle voids: 3 BHs in triangle, planets plug the gaps between them
+        par: 3, name: 'VOID TRIANGLE',
+        holePos:  {x:60,  y:60},  startPos: {x:300, y:460},
+        walls: [],
+        blackHoles: [{x:180, y:135, r:23}, {x:85, y:330, r:23}, {x:275, y:330, r:23}],
+        nebulas: [],
+        planets: [
+            {x:60,  y:220, r:15, color:'#ffa726', rings:false},
+            {x:300, y:220, r:15, color:'#ff6d00', rings:false},
+            {x:180, y:420, r:18, color:'#5c6bc0', rings:true},
+            {x:130, y:130, r:12, color:'#80cbc4', rings:false},
+            {x:230, y:130, r:12, color:'#f48fb1', rings:false},
+        ],
+    },
+    {   // S7 - Gauntlet: 3 BHs in a row across mid, planets above and below force wormhole use
+        par: 3, name: 'GRAVITY GAUNTLET',
+        holePos:  {x:300, y:60},  startPos: {x:60, y:460},
+        walls: [],
+        blackHoles: [{x:100, y:260, r:22}, {x:180, y:260, r:22}, {x:260, y:260, r:22}],
+        nebulas: [],
+        planets: [
+            {x:60,  y:175, r:16, color:'#66bb6a', rings:false},
+            {x:180, y:160, r:18, color:'#ef5350', rings:false},
+            {x:300, y:175, r:16, color:'#42a5f5', rings:false},
+            {x:60,  y:355, r:16, color:'#ffd54f', rings:false},
+            {x:300, y:355, r:16, color:'#80cbc4', rings:false},
+        ],
+    },
+    {   // S8 - Zigzag chain: 3 staggered BHs, scattered planets force wormhole navigation
+        par: 4, name: 'GRAVITY CHAIN',
+        holePos:  {x:60,  y:60},  startPos: {x:300, y:460},
+        walls: [],
+        blackHoles: [{x:240, y:390, r:23}, {x:120, y:255, r:23}, {x:240, y:120, r:23}],
+        nebulas: [{x:310, y:255, r:26}],
+        planets: [
+            {x:60,  y:340, r:16, color:'#ff7043', rings:false},
+            {x:170, y:390, r:14, color:'#26c6da', rings:false},
+            {x:60,  y:185, r:15, color:'#ffa726', rings:true},
+            {x:170, y:145, r:14, color:'#5c6bc0', rings:false},
+            {x:300, y:330, r:15, color:'#ab47bc', rings:false},
+        ],
+    },
+    {   // S9 - Galactic Core: 4 BHs in a square, hole in dead centre, planets in all gaps
+        par: 4, name: 'GALACTIC CORE',
+        holePos:  {x:180, y:260}, startPos: {x:180, y:460},
+        walls: [],
+        blackHoles: [
+            {x:90,  y:170, r:24},
+            {x:270, y:170, r:24},
+            {x:90,  y:350, r:24},
+            {x:270, y:350, r:24},
+        ],
+        nebulas: [{x:180, y:260, r:44}],
+        planets: [
+            {x:180, y:88,  r:14, color:'#ff6d00', rings:false},
+            {x:30,  y:260, r:14, color:'#26c6da', rings:false},
+            {x:330, y:260, r:14, color:'#ef5350', rings:false},
+            {x:30,  y:88,  r:11, color:'#ffd54f', rings:false},
+            {x:330, y:88,  r:11, color:'#80cbc4', rings:false},
+            {x:30,  y:440, r:11, color:'#f48fb1', rings:false},
+            {x:330, y:440, r:11, color:'#a5d6a7', rings:false},
+        ],
+    },
+];
+
+// ---- STATE ----
+let currentHole = 0, shots = 0;
+let holeScores = new Array(9).fill(null);
+let playerName = 'PILOT';
+let gameActive = false;
+
+const puck = { x:180, y:460, radius:9, vx:0, vy:0, friction:0.988, isMoving:false };
+let hole = {x:180, y:55, radius:17};
+let walls = [], blackHoles = [], nebulas = [], planets = [];
+
+let isDragging = false;
+let startDrag = {x:0,y:0}, currentDrag = {x:0,y:0};
+const maxDrag = 130;
+
+let inBlackHole = false, blackHoleTimer = 0;
+let bhRespawn = {x:180, y:460};
+let wormholeActive = false;
+let wormholeFrom = -1;
+let wormholeCooldown = 0;  // frames to ignore re-entry after emerging
+let shakeFrames = 0;
+let puckTrail = [];
+let holeRingPulse = 0;
+let time = 0;
+
+// ---- STORAGE ----
+function saveScore(name, scores) {
+    const key = 'cosmicpuck_scores';
+    let data = JSON.parse(localStorage.getItem(key) || '[]');
+    data.push({ name, scores, total: scores.reduce((a,b)=>a+(b||0),0), date: new Date().toLocaleDateString() });
+    localStorage.setItem(key, JSON.stringify(data.slice(-100)));
+}
+function getScores() { return JSON.parse(localStorage.getItem('cosmicpuck_scores') || '[]'); }
+function clearScores() { if (confirm('WIPE ALL GALACTIC RECORDS?')) { localStorage.removeItem('cosmicpuck_scores'); renderLeaderboard(); } }
+
+// ---- SETUP ----
+function buildScorecard() {
+    const sc = document.getElementById('scorecard');
+    sc.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+        const div = document.createElement('div');
+        div.className = 'sc-hole' + (i===currentHole?' active':'') + (holeScores[i]!==null?' done':'') + (holeScores[i]===1?' ace':'');
+        div.innerHTML = `<span class="sc-num">S${i+1}</span><span class="sc-score">${holeScores[i]!==null?holeScores[i]:'·'}</span>`;
+        sc.appendChild(div);
+    }
+}
+
+function loadHole(idx) {
+    const hd = HOLES[idx];
+    hole = {...hd.holePos, radius:17};
+    puck.x = hd.startPos.x; puck.y = hd.startPos.y;
+    puck.vx = 0; puck.vy = 0; puck.isMoving = false;
+    walls = hd.walls; blackHoles = hd.blackHoles;
+    nebulas = hd.nebulas; planets = hd.planets;
+    shots = 0; puckTrail = [];
+    wormholeActive = false; wormholeFrom = -1; wormholeCooldown = 0;
+    updateHUD(); buildScorecard();
+}
+
+function updateHUD() {
+    const hd = HOLES[currentHole];
+    document.getElementById('holeBadge').textContent = `SECTOR ${currentHole+1} // PAR ${hd.par}`;
+    document.getElementById('shotDisplay').textContent = `◈ ${shots} SHOT${shots!==1?'S':''}`;
+}
+
+// ---- INPUT ----
+function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    // Divide by scale to map screen coords to canvas internal coords
+    return {
+        x: (cx - rect.left) / canvasScale,
+        y: (cy - rect.top) / canvasScale
+    };
+}
+function startAim(e) {
+    if (!gameActive || puck.isMoving) return;
+    isDragging = true;
+    startDrag = getPos(e); currentDrag = {...startDrag};
+}
+function moveAim(e) {
+    if (!isDragging) return;
+    currentDrag = getPos(e);
+    const dx=startDrag.x-currentDrag.x, dy=startDrag.y-currentDrag.y;
+    const dist = Math.min(Math.sqrt(dx*dx+dy*dy), maxDrag);
+    powerFill.style.width = (dist/maxDrag*100)+'%';
+}
+function endAim() {
+    if (!isDragging) return;
+    const dx=startDrag.x-currentDrag.x, dy=startDrag.y-currentDrag.y;
+    const dist = Math.sqrt(dx*dx+dy*dy);
+    if (dist > 8) {
+        const power = Math.min(dist, maxDrag) * 0.13;
+        const angle = Math.atan2(dy, dx);
+        puck.vx = Math.cos(angle)*power; puck.vy = Math.sin(angle)*power;
+        puck.isMoving = true; shots++; updateHUD();
+    }
+    isDragging = false; powerFill.style.width = '0%';
+}
+
+canvas.addEventListener('mousedown', startAim);
+window.addEventListener('mousemove', moveAim);
+window.addEventListener('mouseup', endAim);
+canvas.addEventListener('touchstart', e=>{e.preventDefault();startAim(e);},{passive:false});
+window.addEventListener('touchmove', e=>{e.preventDefault();moveAim(e);},{passive:false});
+window.addEventListener('touchend', endAim);
+
+// ---- PHYSICS ----
+function update() {
+    if (!puck.isMoving) return;
+    time += 0.016;
+
+    // Track trail
+    puckTrail.push({x:puck.x, y:puck.y, t:Date.now()});
+    if (puckTrail.length > 18) puckTrail.shift();
+
+    // Nebula slowdown (dust cloud)
+    let inNebula = false;
+    for (const n of nebulas) {
+        const dx=puck.x-n.x, dy=puck.y-n.y;
+        if (dx*dx+dy*dy < n.r*n.r) { inNebula = true; break; }
+    }
+    const friction = inNebula ? 0.94 : puck.friction;
+
+    puck.x += puck.vx; puck.y += puck.vy;
+    puck.vx *= friction; puck.vy *= friction;
+
+    // Boundary bounce
+    if (puck.x+puck.radius > canvas.width) { puck.vx*=-0.85; puck.x=canvas.width-puck.radius; }
+    if (puck.x-puck.radius < 0) { puck.vx*=-0.85; puck.x=puck.radius; }
+    if (puck.y+puck.radius > canvas.height) { puck.vy*=-0.85; puck.y=canvas.height-puck.radius; }
+    if (puck.y-puck.radius < 0) { puck.vy*=-0.85; puck.y=puck.radius; }
+
+    // Planet collisions - solid circular barriers
+    for (const p of planets) {
+        const dx=puck.x-p.x, dy=puck.y-p.y;
+        const dist = Math.sqrt(dx*dx+dy*dy);
+        const minDist = p.r + puck.radius;
+        if (dist < minDist) {
+            const nx=dx/dist, ny=dy/dist;
+            const dot = puck.vx*nx + puck.vy*ny;
+            puck.vx -= 2*dot*nx * 0.82;
+            puck.vy -= 2*dot*ny * 0.82;
+            puck.x = p.x + (minDist + 1) * nx;
+            puck.y = p.y + (minDist + 1) * ny;
+            shakeFrames = Math.max(shakeFrames, 4);
+        }
+    }
+
+    // Black hole gravity + wormhole teleport
+    if (wormholeCooldown > 0) wormholeCooldown--;
+
+    for (let i = 0; i < blackHoles.length; i++) {
+        const bh = blackHoles[i];
+        const dx = bh.x - puck.x, dy = bh.y - puck.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const influence = bh.r * 6;
+
+        // Gravity pull in influence zone
+        if (dist < influence && dist > 0.1) {
+            const nx = dx/dist, ny = dy/dist;
+            const rawForce = (bh.r * bh.r) / (dist * dist + bh.r * 8);
+            const force = rawForce * 1.6;
+            const spd = Math.sqrt(puck.vx*puck.vx + puck.vy*puck.vy);
+            puck.vx += nx * force;
+            puck.vy += ny * force;
+            const newSpd = Math.sqrt(puck.vx*puck.vx + puck.vy*puck.vy);
+            if (newSpd > 0.01 && spd > 0.1) {
+                const blend = Math.min(1, (influence - dist) / (influence * 0.7));
+                const targetSpd = spd + (newSpd - spd) * (1 - blend * 0.85);
+                puck.vx = (puck.vx / newSpd) * targetSpd;
+                puck.vy = (puck.vy / newSpd) * targetSpd;
+            }
+        }
+
+        // Wormhole capture: puck enters event horizon
+        if (dist < bh.r * 0.9 && !wormholeActive && wormholeCooldown === 0) {
+            wormholeActive = true;
+            wormholeFrom = i;
+            const spd = Math.sqrt(puck.vx*puck.vx + puck.vy*puck.vy);
+
+            // Pick exit: random other black hole
+            const others = blackHoles.map((_,j) => j).filter(j => j !== i);
+            const exitIdx = others[Math.floor(Math.random() * others.length)];
+            const exit = blackHoles[exitIdx];
+
+            // Freeze puck briefly then eject from exit hole
+            puck.vx = 0; puck.vy = 0;
+            shakeFrames = 12;
+            const exitSpd = Math.max(spd, 3.5); // maintain entry speed
+
+            setTimeout(() => {
+                if (!gameActive) return;
+                // Eject outward from exit black hole in a random-ish direction
+                const angle = Math.random() * Math.PI * 2;
+                puck.x = exit.x + Math.cos(angle) * (exit.r * 1.8 + puck.radius);
+                puck.y = exit.y + Math.sin(angle) * (exit.r * 1.8 + puck.radius);
+                puck.vx = Math.cos(angle) * exitSpd;
+                puck.vy = Math.sin(angle) * exitSpd;
+                puck.isMoving = true;
+                puckTrail = [];
+                wormholeActive = false;
+                wormholeFrom = -1;
+                wormholeCooldown = 30; // 30 frames grace so puck doesn't immediately re-enter
+                showSplash('🌀 WORMHOLE!');
+            }, 380);
+            return; // Stop physics this frame while captured
+        }
+    }
+
+    if (wormholeActive) return; // Puck is in transit
+
+    // Hole check
+    const hdx=puck.x-hole.x, hdy=puck.y-hole.y;
+    if (Math.sqrt(hdx*hdx+hdy*hdy) < hole.radius - 2) {
+        if (Math.sqrt(puck.vx**2+puck.vy**2) < 9) {
+            puck.isMoving=false; puck.vx=0; puck.vy=0;
+            holeComplete(); return;
+        }
+    }
+
+    if (Math.abs(puck.vx)<0.08 && Math.abs(puck.vy)<0.08) {
+        puck.isMoving=false; puck.vx=0; puck.vy=0;
+    }
+}
+
+// Pre-seed canvas stars so they don't jitter each frame
+const CANVAS_STARS = Array.from({length: 28}, (_, i) => ({
+    x: [45,123,267,312,88,199,340,22,156,290,70,310,180,60,240,320,100,30,250,145,210,75,330,15,285,165,50,220][i % 28],
+    y: [33,87,44,156,201,178,89,300,412,330,450,470,380,120,230,380,480,200,140,360,60,420,270,490,100,310,50,175][i % 28],
+    r: 0.6 + (i * 0.137 % 1) * 1.0,
+    phase: i * 1.37,
+    speed: 0.4 + (i * 0.23 % 1) * 1.2,
+    sparkle: i % 7 === 0,
+}));
+
+// ---- DRAWING ----
+function drawBackground() {
+    // Deep space gradient
+    const bg = ctx.createRadialGradient(180,260,0,180,260,300);
+    bg.addColorStop(0, '#0a0530');
+    bg.addColorStop(0.5, '#060320');
+    bg.addColorStop(1, '#020110');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Subtle grid
+    ctx.globalAlpha = 0.06;
+    ctx.strokeStyle = '#00f5ff';
+    ctx.lineWidth = 0.5;
+    for (let x=0; x<canvas.width; x+=40) {
+        ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+    }
+    for (let y=0; y<canvas.height; y+=40) {
+        ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Twinkling canvas stars
+    CANVAS_STARS.forEach(s => {
+        const alpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(time * s.speed + s.phase));
+        const r = s.r * (0.8 + 0.2 * Math.sin(time * s.speed * 1.5 + s.phase));
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.fillStyle = '#e8f0ff';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r, 0, Math.PI*2);
+        ctx.fill();
+        if (s.sparkle && alpha > 0.7) {
+            const flen = r * 3.5;
+            ctx.globalAlpha = (alpha - 0.7) * 2;
+            ctx.strokeStyle = '#c8d8ff';
+            ctx.lineWidth = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(s.x - flen, s.y); ctx.lineTo(s.x + flen, s.y);
+            ctx.moveTo(s.x, s.y - flen); ctx.lineTo(s.x, s.y + flen);
+            ctx.stroke();
+        }
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawPlanet(p) {
+    // Glow
+    const glow = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*2.5);
+    glow.addColorStop(0, p.color+'40');
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r*2.5,0,Math.PI*2); ctx.fill();
+
+    // Planet body
+    const pg = ctx.createRadialGradient(p.x-p.r*0.3, p.y-p.r*0.3, p.r*0.1, p.x, p.y, p.r);
+    pg.addColorStop(0, lighten(p.color, 60));
+    pg.addColorStop(0.5, p.color);
+    pg.addColorStop(1, darken(p.color, 50));
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+
+    // Rings
+    if (p.rings) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(1, 0.3);
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r*1.7, 0, Math.PI*2);
+        ctx.strokeStyle = p.color+'80';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+function lighten(hex, amt) {
+    const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+    return `rgb(${Math.min(255,r+amt)},${Math.min(255,g+amt)},${Math.min(255,b+amt)})`;
+}
+function darken(hex, amt) {
+    const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+    return `rgb(${Math.max(0,r-amt)},${Math.max(0,g-amt)},${Math.max(0,b-amt)})`;
+}
+
+function drawNebula(n) {
+    const t = Date.now()/3000;
+    const ng = ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r);
+    ng.addColorStop(0, `rgba(191,95,255,0.25)`);
+    ng.addColorStop(0.5, `rgba(0,80,180,0.12)`);
+    ng.addColorStop(1, 'transparent');
+    ctx.fillStyle = ng;
+    ctx.beginPath(); ctx.arc(n.x,n.y,n.r,0,Math.PI*2); ctx.fill();
+
+    // Label
+    ctx.fillStyle = 'rgba(191,95,255,0.4)';
+    ctx.font = '8px Orbitron';
+    ctx.textAlign = 'center';
+    ctx.fillText('NEBULA', n.x, n.y + n.r + 10);
+}
+
+function drawBlackHole(bh, idx) {
+    const t = Date.now()/1000;
+    const isFrom = wormholeActive && wormholeFrom === idx;
+
+    // Soft gravity influence aura (matches physics: 6x radius)
+    const influence = bh.r * 6;
+    const auraG = ctx.createRadialGradient(bh.x, bh.y, bh.r*1.5, bh.x, bh.y, influence);
+    auraG.addColorStop(0, `rgba(120,0,200,${isFrom ? 0.5 : 0.18})`);
+    auraG.addColorStop(0.5, `rgba(80,0,140,${isFrom ? 0.2 : 0.07})`);
+    auraG.addColorStop(1, 'rgba(40,0,80,0)');
+    ctx.fillStyle = auraG;
+    ctx.beginPath(); ctx.arc(bh.x, bh.y, influence, 0, Math.PI*2); ctx.fill();
+
+    // Animated boundary pulse
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.4);
+    ctx.beginPath();
+    ctx.arc(bh.x, bh.y, influence, 0, Math.PI*2);
+    ctx.strokeStyle = `rgba(160,50,255,${0.06 + 0.06 * pulse})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 10]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Wormhole active: swirling portal glow
+    if (isFrom) {
+        const swirl = (t * 4) % (Math.PI * 2);
+        for (let s = 0; s < 3; s++) {
+            const sr = bh.r * (1.2 + s * 0.4) + Math.sin(t * 6 + s) * 3;
+            ctx.beginPath();
+            ctx.arc(bh.x, bh.y, sr, swirl + s * 2.1, swirl + s * 2.1 + Math.PI * 1.2);
+            ctx.strokeStyle = `rgba(0,245,255,${0.6 - s * 0.15})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+
+    // Accretion disk rings
+    for (let ring = 3; ring >= 1; ring--) {
+        const r = bh.r * (1 + ring * 0.55);
+        const alpha = (isFrom ? 0.4 : 0.18) / ring;
+        ctx.save();
+        ctx.translate(bh.x, bh.y);
+        ctx.scale(1, 0.35);
+        ctx.rotate(t * (ring % 2 === 0 ? 0.5 : -0.3) * (isFrom ? 3 : 1));
+        const rg = ctx.createLinearGradient(-r,0,r,0);
+        rg.addColorStop(0, `rgba(255,109,0,${alpha*3})`);
+        rg.addColorStop(0.3, `rgba(255,230,0,${alpha*2})`);
+        rg.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+        rg.addColorStop(0.7, `rgba(255,230,0,${alpha*2})`);
+        rg.addColorStop(1, `rgba(255,109,0,${alpha*3})`);
+        ctx.strokeStyle = rg;
+        ctx.lineWidth = 2 + ring;
+        ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+        ctx.restore();
+    }
+
+    // Event horizon glow
+    const eg = ctx.createRadialGradient(bh.x,bh.y,0,bh.x,bh.y,bh.r*1.4);
+    eg.addColorStop(0, isFrom ? 'rgba(0,100,255,1)' : 'rgba(0,0,0,1)');
+    eg.addColorStop(0.7, 'rgba(20,0,40,0.9)');
+    eg.addColorStop(1, 'rgba(60,0,80,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.arc(bh.x,bh.y,bh.r*1.4,0,Math.PI*2); ctx.fill();
+
+    // Core
+    ctx.fillStyle = isFrom ? '#0044ff' : '#000';
+    ctx.shadowBlur = isFrom ? 20 : 0;
+    ctx.shadowColor = '#00f5ff';
+    ctx.beginPath(); ctx.arc(bh.x,bh.y,bh.r,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+}
+
+function drawWalls() {
+    walls.forEach(w => {
+        // Neon barrier glow
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = '#00f5ff';
+        ctx.fillStyle = 'rgba(0,245,255,0.08)';
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.shadowBlur = 0;
+
+        // Glowing edge
+        ctx.strokeStyle = '#00f5ff';
+        ctx.lineWidth = 1.5;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = '#00f5ff';
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.shadowBlur = 0;
+
+        // Inner fill
+        ctx.fillStyle = 'rgba(0,40,60,0.6)';
+        ctx.fillRect(w.x+1, w.y+1, w.w-2, w.h-2);
+
+        // Chevron pattern on wide walls
+        if (w.w > w.h) {
+            ctx.globalAlpha = 0.2;
+            ctx.strokeStyle = '#00f5ff';
+            ctx.lineWidth = 1;
+            for (let i = w.x+8; i < w.x+w.w; i+=12) {
+                ctx.beginPath();
+                ctx.moveTo(i, w.y+2);
+                ctx.lineTo(i+5, w.y+w.h/2);
+                ctx.lineTo(i, w.y+w.h-2);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+    });
+}
+
+function drawHole() {
+    holeRingPulse += 0.06;
+    const pulse = Math.sin(holeRingPulse) * 0.5 + 0.5;
+
+    // Outer glow rings
+    for (let i = 3; i >= 1; i--) {
+        ctx.beginPath();
+        ctx.arc(hole.x, hole.y, hole.radius + i*7 + pulse*3, 0, Math.PI*2);
+        ctx.strokeStyle = `rgba(57,255,20,${0.08/i + pulse*0.05/i})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
+
+    // Black void
+    ctx.fillStyle = '#000510';
+    ctx.beginPath(); ctx.arc(hole.x,hole.y,hole.radius,0,Math.PI*2); ctx.fill();
+
+    // Rotating dashed ring
+    ctx.save();
+    ctx.translate(hole.x, hole.y);
+    ctx.rotate(holeRingPulse * 0.5);
+    ctx.setLineDash([6,4]);
+    ctx.strokeStyle = `rgba(57,255,20,${0.5+pulse*0.4})`;
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#39ff14';
+    ctx.beginPath(); ctx.arc(0,0,hole.radius,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+
+    // Center target dot
+    ctx.fillStyle = `rgba(57,255,20,${0.6+pulse*0.4})`;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = '#39ff14';
+    ctx.beginPath(); ctx.arc(hole.x,hole.y,3,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Flag pole
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(hole.x,hole.y); ctx.lineTo(hole.x,hole.y-28); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Flag
+    ctx.fillStyle = `rgba(255,0,153,${0.7+pulse*0.3})`;
+    ctx.shadowBlur = 8; ctx.shadowColor = '#ff0099';
+    ctx.beginPath();
+    ctx.moveTo(hole.x, hole.y-28);
+    ctx.lineTo(hole.x+16, hole.y-21);
+    ctx.lineTo(hole.x, hole.y-14);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+}
+
+function drawTrail() {
+    puckTrail.forEach((pt, i) => {
+        const alpha = (i/puckTrail.length) * 0.6;
+        const r = puck.radius * (i/puckTrail.length) * 0.7;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(0,245,255,${alpha})`;
+        ctx.shadowBlur = 5;
+        ctx.shadowColor = '#00f5ff';
+        ctx.fill();
+    });
+    ctx.shadowBlur = 0;
+}
+
+function drawPuck() {
+    if (wormholeActive) return; // hidden during transit
+    ctx.globalAlpha = 1;
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(puck.x+3, puck.y+4, puck.radius, puck.radius*0.5, 0, 0, Math.PI*2); ctx.fill();
+
+    // Outer glow
+    ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.radius+3, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(0,245,255,0.15)';
+    ctx.fill();
+
+    // Body
+    const pg = ctx.createRadialGradient(puck.x-3, puck.y-3, 1, puck.x, puck.y, puck.radius);
+    pg.addColorStop(0, '#ffffff');
+    pg.addColorStop(0.3, '#00f5ff');
+    pg.addColorStop(0.7, '#0070ff');
+    pg.addColorStop(1, '#001a4d');
+    ctx.fillStyle = pg;
+    ctx.shadowBlur = 15; ctx.shadowColor = '#00f5ff';
+    ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.radius, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Cross reticle
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(puck.x-6, puck.y); ctx.lineTo(puck.x+6, puck.y);
+    ctx.moveTo(puck.x, puck.y-6); ctx.lineTo(puck.x, puck.y+6);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+}
+
+function drawAim() {
+    if (!isDragging) return;
+    const dx=startDrag.x-currentDrag.x, dy=startDrag.y-currentDrag.y;
+    const power = Math.min(Math.sqrt(dx*dx+dy*dy), maxDrag)*0.13;
+    const angle = Math.atan2(dy, dx);
+
+    // Predictive dots
+    let vx=Math.cos(angle)*power, vy=Math.sin(angle)*power;
+    let tx=puck.x, ty=puck.y;
+    for (let i=0; i<16; i++) {
+        tx+=vx; ty+=vy; vx*=0.97; vy*=0.97;
+        const alpha = (1-i/16)*0.8;
+        const r = 2.5 - i*0.1;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#00f5ff';
+        ctx.shadowBlur = 5; ctx.shadowColor = '#00f5ff';
+        ctx.beginPath(); ctx.arc(tx,ty,r,0,Math.PI*2); ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1;
+}
+
+function draw() {
+    time += 0.016;
+    ctx.save();
+    if (shakeFrames > 0) {
+        ctx.translate((Math.random()-0.5)*5, (Math.random()-0.5)*5);
+        shakeFrames--;
+    }
+
+    drawBackground();
+    nebulas.forEach(drawNebula);
+    // Draw wormhole links between black holes
+    if (blackHoles.length >= 2) {
+        const t = Date.now()/1000;
+        const linkAlpha = 0.07 + 0.04 * Math.sin(t * 1.8);
+        ctx.save();
+        ctx.setLineDash([4, 14]);
+        ctx.strokeStyle = `rgba(160,50,255,${linkAlpha})`;
+        ctx.lineWidth = 1;
+        for (let a = 0; a < blackHoles.length; a++) {
+            for (let b = a+1; b < blackHoles.length; b++) {
+                ctx.beginPath();
+                ctx.moveTo(blackHoles[a].x, blackHoles[a].y);
+                ctx.lineTo(blackHoles[b].x, blackHoles[b].y);
+                ctx.stroke();
+            }
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+    }
+    planets.forEach(drawPlanet);
+    blackHoles.forEach((bh, i) => drawBlackHole(bh, i));
+    drawHole();
+    drawTrail();
+    drawAim();
+    drawPuck();
+
+    ctx.restore();
+    if (gameActive) update();
+    requestAnimationFrame(draw);
+}
+
+// ---- GAME FLOW ----
+function startGame() {
+    playerName = document.getElementById('playerName').value.trim() || 'PILOT';
+    currentHole = 0; holeScores = new Array(9).fill(null);
+    gameActive = true;
+    hideAllOverlays();
+    loadHole(0);
+    setTimeout(resizeCanvas, 30);
+}
+
+function holeComplete() {
+    gameActive = false;
+    holeScores[currentHole] = shots;
+    buildScorecard();
+
+    const par = HOLES[currentHole].par;
+    const diff = shots - par;
+    let emoji, label;
+    if (shots===1)      { emoji='🌟'; label='ACE // HOLE IN ONE!!'; }
+    else if (diff<=-2)  { emoji='⚡'; label=`SUPERNOVA // ${shots} SHOTS`; }
+    else if (diff===-1) { emoji='🚀'; label=`BIRDIE // ${shots} SHOTS`; }
+    else if (diff===0)  { emoji='✅'; label=`PAR // ${shots} SHOTS`; }
+    else if (diff===1)  { emoji='⚠️'; label=`BOGEY // ${shots} SHOTS`; }
+    else if (diff===2)  { emoji='💀'; label=`DOUBLE BOGEY // ${shots} SHOTS`; }
+    else                { emoji='☄️'; label=`${shots} SHOTS // PAR ${par}`; }
+
+    document.getElementById('holeEmoji').textContent = emoji;
+    document.getElementById('holeCompleteTitle').textContent = `SECTOR ${currentHole+1} CLEARED`;
+    document.getElementById('parResult').textContent = label;
+    document.getElementById('nextHoleBtn').textContent = currentHole < 8 ? `SECTOR ${currentHole+2} →` : 'VIEW RESULTS';
+    document.getElementById('holeCompleteScreen').classList.add('visible');
+}
+
+function nextHole() {
+    document.getElementById('holeCompleteScreen').classList.remove('visible');
+    currentHole++;
+    if (currentHole >= 9) { showGameOver(); return; }
+    gameActive = true;
+    loadHole(currentHole);
+}
+
+function showGameOver() {
+    const total = holeScores.reduce((a,b)=>a+(b||0),0);
+    const totalPar = HOLES.reduce((a,h)=>a+h.par,0);
+    let html = '';
+    holeScores.forEach((s,i) => {
+        const par=HOLES[i].par, diff=s-par;
+        const col = diff<0?'#39ff14':diff>0?'#ff0099':'rgba(0,245,255,0.7)';
+        html += `<div class="fst-row"><span>S${i+1} PAR ${par}</span><span style="color:${col};font-family:Orbitron,monospace">${s} ${diff<0?'▼':diff>0?'▲':'='}</span></div>`;
+    });
+    html += `<div class="fst-total"><span>TOTAL // PAR ${totalPar}</span><span>${total}</span></div>`;
+    document.getElementById('finalScoresTable').innerHTML = html;
+    document.getElementById('gameOverScreen').classList.add('visible');
+}
+
+function submitScore() {
+    saveScore(playerName, holeScores);
+    document.getElementById('gameOverScreen').classList.remove('visible');
+    document.getElementById('scoreSubmitScreen').classList.add('visible');
+}
+
+function showLeaderboardFromEnd() {
+    document.getElementById('scoreSubmitScreen').classList.remove('visible');
+    showLeaderboard();
+}
+
+function showLeaderboard() {
+    hideAllOverlays();
+    currentLBTab='total'; currentLBHole=0;
+    renderLeaderboard();
+    document.getElementById('leaderboardScreen').classList.add('visible');
+}
+
+function closeLeaderboard() {
+    document.getElementById('leaderboardScreen').classList.remove('visible');
+    if (!gameActive) document.getElementById('welcomeScreen').classList.add('visible');
+}
+
+function playAgain() {
+    hideAllOverlays();
+    gameActive = false;
+    document.getElementById('welcomeScreen').classList.add('visible');
+}
+
+function hideAllOverlays() { document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('visible')); }
+
+// ---- LEADERBOARD ----
+let currentLBTab='total', currentLBHole=0;
+
+function switchLBTab(tab) {
+    currentLBTab=tab;
+    document.getElementById('tabTotal').classList.toggle('active',tab==='total');
+    document.getElementById('tabHole').classList.toggle('active',tab==='hole');
+    document.getElementById('lbHoleSelect').style.display = tab==='hole'?'flex':'none';
+    renderLeaderboard();
+}
+
+function renderLeaderboard() {
+    const scores = getScores();
+    const lbTable = document.getElementById('lbTable');
+    const holeSelect = document.getElementById('lbHoleSelect');
+    holeSelect.innerHTML='';
+    for (let i=0;i<9;i++) {
+        const b=document.createElement('button');
+        b.className='lb-hole-btn'+(i===currentLBHole?' active':'');
+        b.textContent=i+1;
+        b.onclick=()=>{currentLBHole=i;renderLeaderboard();};
+        holeSelect.appendChild(b);
+    }
+    if (!scores.length) { lbTable.innerHTML='<div class="lb-empty">NO RECORDS YET<br>BE THE FIRST PILOT 🚀</div>'; return; }
+    let sorted = [];
+    if (currentLBTab==='total') {
+        sorted=[...scores].filter(s=>s.scores.length===9).sort((a,b)=>a.total-b.total).slice(0,10);
+        lbTable.innerHTML = sorted.map((s,i)=>
+            `<div class="lb-row">
+                <span class="lb-rank">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span>
+                <span class="lb-name">${esc(s.name)}</span>
+                <span class="lb-shots">${s.total}</span>
+                <span class="lb-date">${s.date||''}</span>
+            </div>`
+        ).join('')||'<div class="lb-empty">NO COMPLETE MISSIONS</div>';
+    } else {
+        sorted=[...scores].filter(s=>s.scores[currentLBHole]!=null).sort((a,b)=>a.scores[currentLBHole]-b.scores[currentLBHole]).slice(0,10);
+        lbTable.innerHTML = sorted.map((s,i)=>
+            `<div class="lb-row">
+                <span class="lb-rank">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</span>
+                <span class="lb-name">${esc(s.name)}</span>
+                <span class="lb-shots">${s.scores[currentLBHole]}</span>
+                <span class="lb-date">${s.date||''}</span>
+            </div>`
+        ).join('')||'<div class="lb-empty">NO DATA FOR THIS SECTOR</div>';
+    }
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ---- SPLASH FX ----
+function showSplash(text) {
+    const rect = canvas.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className='splash';
+    el.textContent=text;
+    el.style.left=(rect.left + puck.x * canvasScale - 60)+'px';
+    el.style.top=(rect.top + puck.y * canvasScale - 20)+'px';
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),1200);
+}
+
+// ---- GO ----
+draw();
+</script>
+</body>
+</html>
